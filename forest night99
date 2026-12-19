@@ -1,0 +1,1835 @@
+--==================================================================
+--  🦌 99 Nights in the Forest｜Xeno PC 全能腳本 v2.0（繁體中文）
+--  ---------------------------------------------------------------
+--  ✦ 執行器：Xeno（電腦版）
+--  ✦ 使用方式：進入遊戲、看到角色後，把整段貼上並執行。
+--  ✦ 面板在畫面右側；拖曳標題列可移動；「—」可收合內容。
+--  ✦ 快捷鍵：
+--      RightShift  隱藏／顯示面板
+--      F1          切換全部 ESP
+--      F2          一鍵全自動
+--      F3          狀態 HUD
+--      F4          飛行
+--  ---------------------------------------------------------------
+--  ✦ 功能一覽：
+--    [一鍵] 一鍵全自動／一鍵關閉自動化
+--    [自動] 砍樹／撿物品／開寶箱／餵營火／吃東西／攻擊／救孩童／
+--           包紮／回營火／待在營火旁
+--    [ESP ] 物品／樹木／寶箱／怪物／失蹤孩童／營火／玩家
+--    [傳送] 營火／寶箱／孩童／樹木／物品／怪物／要塞／火山／
+--           雪地／商人／洞穴／玩家／座標記錄
+--    [修改] 行走速度／跳躍力／無限跳／飛行／穿牆／防 AFK
+--    [視覺] 全亮＋永遠白天／去霧／狀態 HUD
+--  ---------------------------------------------------------------
+--  ⚠ 遊戲改版可能改掉內部名稱，關鍵字都集中在「1. 設定區」。
+--==================================================================
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local UserInputService = game:GetService("UserInputService")
+local TeleportService = game:GetService("TeleportService")
+
+local LocalPlayer = Players.LocalPlayer
+
+local CoreGui
+pcall(function()
+    CoreGui = game:GetService("CoreGui")
+end)
+
+-- 重複執行時先清掉舊的
+if _G.N99_Cleanup then
+    pcall(_G.N99_Cleanup)
+end
+
+--==================================================================
+-- 1. 設定區（遊戲改版時改這裡）
+--==================================================================
+local CONFIG = {
+    -- ★ 掃描／ESP 關鍵字
+    ItemKeywords = {
+        "Log", "Wood", "Stick", "Stone", "Flint", "Coal", "Fuel", "Canister", "Barrel",
+        "Biofuel", "Berry", "Apple", "Mushroom", "Meat", "Food", "Fish", "Carrot", "Corn",
+        "Pumpkin", "Honey", "Bandage", "Medkit", "Flashlight", "Battery", "Gem", "Diamond",
+        "Candy", "Present", "Gift", "Snowball", "Shuriken", "Torch", "Rope", "Cloth", "Scrap",
+        "Seed", "Coin", "Key", "Bone", "Fur", "Pelt", "Hide", "Feather", "Egg", "Herb",
+        "Potion", "Armor", "Ammo", "Arrow", "Bolt", "Compass", "Map", "Lantern", "Coconut",
+    },
+    TreeKeywords = { "Tree", "Pine", "Oak", "Birch", "Fir", "Cedar", "Maple", "Palm", "Timber", "Sapling", "Bush" },
+    ChestKeywords = { "Chest", "Crate", "LootBox", "Supply", "Loot", "Safety", "Cache", "Safe", "Bag" },
+    EnemyKeywords = {
+        "Deer", "Wolf", "Bear", "Ram", "Owl", "Bat", "Fox", "Mammoth", "Scorpion", "Cultist",
+        "Bunny", "Rabbit", "Monster", "Zombie", "Boar", "Snake", "Spider", "Crocodile", "Eagle",
+        "Gorilla", "Tiger", "Lion", "Panther", "Hyena", "Coyote", "Moose", "Elk", "Bison",
+        "Skeleton", "Wraith", "Golem", "Giant", "Alpha", "Boss",
+    },
+    KidKeywords = { "Child", "Kid", "Missing", "Survivor", "Camper" },
+    CampfireKeywords = { "Campfire", "Bonfire", "Camp Fire", "FirePit", "Fireplace" },
+
+    -- ★ 背包／工具關鍵字
+    FoodKeywords = {
+        "Berry", "Apple", "Mushroom", "Meat", "Steak", "Fish", "Carrot", "Cooked", "Soup",
+        "Water", "Juice", "Soda", "Coconut", "Bread", "Jam", "Pie", "Corn", "Honey", "Pumpkin",
+    },
+    FuelKeywords = { "Log", "Wood", "Coal", "Fuel", "Canister", "Barrel", "Biofuel", "Stick" },
+    AxeKeywords = { "Axe", "Hatchet", "Chainsaw", "Saw" },
+    WeaponKeywords = {
+        "Sword", "Axe", "Spear", "Bow", "Crossbow", "Gun", "Rifle", "Shotgun", "Pistol",
+        "Knife", "Machete", "Club", "Bat", "Shuriken", "Snowball", "Pick", "Stick",
+    },
+    HealKeywords = { "Bandage", "Medkit", "Medic", "FirstAid", "Heal" },
+
+    -- ★ RemoteEvent 名稱關鍵字（自動在 ReplicatedStorage 裡搜尋）
+    AttackRemotes = { "attack", "hit", "damage", "strike", "swing", "slash", "melee", "shoot", "kill" },
+    ChopRemotes = { "chop", "cut", "harvest", "gather", "tree", "mine" },
+    CollectRemotes = { "collect", "pickup", "pick", "grab", "interact", "take", "useitem" },
+    ChestRemotes = { "chest", "open", "crate", "loot" },
+    FuelRemotes = { "fuel", "addfuel", "campfire", "feedfire", "refuel", "feed" },
+    EatRemotes = { "eat", "consume", "drink", "food" },
+    RescueRemotes = { "rescue", "kid", "child", "save", "untie", "free", "carry" },
+
+    -- ★ 傳送按鈕的搜尋關鍵字
+    Teleports = {
+        { label = "🔥 營火", words = { "Campfire", "Bonfire", "Camp Fire" } },
+        { label = "🏰 據點／要塞", words = { "Stronghold", "Fort", "Cultist Base" } },
+        { label = "🌋 火山地帶", words = { "Volcano", "Volcanic", "Lava" } },
+        { label = "❄ 雪地區域", words = { "Snow Biome", "Snow", "Frozen", "Ice" } },
+        { label = "🛒 商人", words = { "Salesman", "Trader", "Merchant", "Shop" } },
+        { label = "🕳 洞穴", words = { "Cave", "Tunnel", "Mine" } },
+    },
+}
+
+--==================================================================
+-- 2. 狀態表（面板上的開關全部記在這裡）
+--==================================================================
+local STATE = {
+    -- 自動化
+    autoAll = false,
+    autoChop = true,
+    autoCollect = true,
+    autoChest = true,
+    autoFuel = true,
+    autoEat = true,
+    autoAttack = true,
+    autoRescue = true,
+    autoHeal = true,
+    returnCamp = true,
+    stayCamp = false,
+    -- ESP
+    espItem = true,
+    espTree = false,
+    espChest = true,
+    espEnemy = true,
+    espKid = true,
+    espFire = true,
+    espPlayer = false,
+    -- 玩家修改
+    fly = false,
+    infJump = false,
+    noclip = false,
+    antiAfk = true,
+    -- 視覺
+    fullBright = false,
+    noFog = false,
+    hud = true,
+    -- 數值
+    walkSpeed = 24,
+    jumpPower = 55,
+    flySpeed = 70,
+    attackRange = 32,
+    farmRange = 150,
+    espRange = 500,
+}
+
+--==================================================================
+-- 3. 基礎工具函式
+--==================================================================
+local ALIVE = true
+local CONNS = {}
+local function track(conn)
+    table.insert(CONNS, conn)
+    return conn
+end
+
+local function safe(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then
+        warn("[N99] " .. tostring(err))
+    end
+    return ok
+end
+
+local function getCharacter()
+    local c = LocalPlayer.Character
+    if c and c.Parent then
+        return c
+    end
+    return nil
+end
+
+local function getRoot()
+    local c = getCharacter()
+    if not c then
+        return nil
+    end
+    return c:FindFirstChild("HumanoidRootPart") or c.PrimaryPart
+end
+
+local function getHum()
+    local c = getCharacter()
+    if not c then
+        return nil
+    end
+    return c:FindFirstChildOfClass("Humanoid")
+end
+
+local function toLower(s)
+    return string.lower(tostring(s))
+end
+
+-- 名稱是否包含清單中任何一個關鍵字
+local function hasKeyword(name, list)
+    local low = toLower(name)
+    for _, kw in ipairs(list) do
+        if string.find(low, toLower(kw), 1, true) then
+            return true, kw
+        end
+    end
+    return false
+end
+
+-- 傳送到某座標（順便歸零速度，避免落地後被彈回去）
+local function teleportTo(pos, yOffset)
+    local root = getRoot()
+    if not root then
+        return false
+    end
+    root.CFrame = CFrame.new(pos + Vector3.new(0, yOffset or 4, 0))
+    pcall(function()
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+    end)
+    return true
+end
+
+-- 移動到目標旁邊並面向目標
+local function approach(part, side)
+    local root = getRoot()
+    if not root or not part or not part.Parent then
+        return false
+    end
+    local delta = root.Position - part.Position
+    local flat = Vector3.new(delta.X, 0, delta.Z)
+    if flat.Magnitude < 0.05 then
+        flat = Vector3.new(1, 0, 0)
+    end
+    local target = part.Position + flat.Unit * (side or 4) + Vector3.new(0, 2, 0)
+    root.CFrame = CFrame.lookAt(target, Vector3.new(part.Position.X, target.Y, part.Position.Z))
+    pcall(function()
+        root.AssemblyLinearVelocity = Vector3.zero
+    end)
+    return true
+end
+
+-- 取得 GUI 的父層（Xeno 的 gethui 優先，其次 CoreGui，最後 PlayerGui）
+local function guiParent()
+    local ok, hui = pcall(function()
+        return gethui()
+    end)
+    if ok and hui then
+        return hui
+    end
+    if CoreGui then
+        return CoreGui
+    end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- 執行器才有的 fireproximityprompt（沒有就回傳 nil）
+local firePrompt = nil
+do
+    local ok, fn = pcall(function()
+        return fireproximityprompt
+    end)
+    if ok and type(fn) == "function" then
+        firePrompt = fn
+    else
+        local ok2, fn2 = pcall(function()
+            return rawget(getfenv(), "fireproximityprompt")
+        end)
+        if ok2 and type(fn2) == "function" then
+            firePrompt = fn2
+        end
+    end
+end
+
+-- 對物件（含其子孫）觸發所有 ProximityPrompt
+local function firePrompts(inst)
+    if not firePrompt or not inst then
+        return false
+    end
+    local fired = false
+    pcall(function()
+        if inst:IsA("ProximityPrompt") and inst.Enabled then
+            firePrompt(inst)
+            fired = true
+        end
+        for _, d in ipairs(inst:GetDescendants()) do
+            if d:IsA("ProximityPrompt") and d.Enabled then
+                firePrompt(d)
+                fired = true
+            end
+        end
+    end)
+    return fired
+end
+
+-- RemoteEvent / RemoteFunction 快取
+local remoteCache = { time = 0, list = {} }
+local function getRemotes(keywords)
+    local now = os.clock()
+    if now - remoteCache.time > 6 then
+        remoteCache.time = now
+        remoteCache.list = {}
+        for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+            if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+                table.insert(remoteCache.list, d)
+            end
+        end
+    end
+    local out = {}
+    for _, r in ipairs(remoteCache.list) do
+        if r.Parent and hasKeyword(r.Name, keywords) then
+            table.insert(out, r)
+        end
+    end
+    return out
+end
+
+local function callRemote(remote, ...)
+    local args = { ... }
+    return (pcall(function()
+        if remote:IsA("RemoteEvent") then
+            remote:FireServer(table.unpack(args))
+        elseif remote:IsA("RemoteFunction") then
+            remote:InvokeServer(table.unpack(args))
+        end
+    end))
+end
+
+-- 在背包或角色身上找工具
+local function findTool(keywords)
+    local char = getCharacter()
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local containers = { char, backpack }
+    for _, cont in ipairs(containers) do
+        if cont then
+            for _, t in ipairs(cont:GetChildren()) do
+                if t:IsA("Tool") and hasKeyword(t.Name, keywords) then
+                    return t
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function equipTool(tool)
+    local hum = getHum()
+    if not hum or not tool then
+        return false
+    end
+    if tool.Parent ~= getCharacter() then
+        pcall(function()
+            hum:EquipTool(tool)
+        end)
+    end
+    return true
+end
+
+local function useTool(tool)
+    if tool and tool.Parent then
+        pcall(function()
+            tool:Activate()
+        end)
+    end
+end
+
+-- 讀取遊戲數值（屬性 / leaderstats）
+local function getNumericStat(names)
+    for _, n in ipairs(names) do
+        local ok, v = pcall(function()
+            return LocalPlayer:GetAttribute(n)
+        end)
+        if ok and type(v) == "number" then
+            return v
+        end
+        local ok2, v2 = pcall(function()
+            return LocalPlayer:FindFirstChild(n)
+        end)
+        if ok2 and v2 and v2:IsA("ValueBase") and type(v2.Value) == "number" then
+            return v2.Value
+        end
+    end
+    local ls = LocalPlayer:FindFirstChild("leaderstats")
+    if ls then
+        for _, n in ipairs(names) do
+            local c = ls:FindFirstChild(n)
+            if c and c:IsA("ValueBase") and type(c.Value) == "number" then
+                return c.Value
+            end
+        end
+    end
+    return nil
+end
+
+-- 各功能的冷卻計時（避免每個迴圈都狂刷）
+local cooldowns = {}
+local function ready(key, sec)
+    local now = os.clock()
+    if cooldowns[key] and now - cooldowns[key] < sec then
+        return false
+    end
+    cooldowns[key] = now
+    return true
+end
+
+--==================================================================
+-- 4. 目標掃描（每 1.5 秒掃一次 Workspace）
+--==================================================================
+local function lowerList(list)
+    local out = {}
+    for i, kw in ipairs(list) do
+        out[i] = string.lower(kw)
+    end
+    return out
+end
+
+local CATEGORY_ORDER = { "Fire", "Chest", "Kid", "Tree", "Enemy", "Item" }
+local CATEGORY_DEF = {
+    Fire  = { keywords = lowerList(CONFIG.CampfireKeywords), color = Color3.fromRGB(255, 140, 60), espKey = "espFire" },
+    Chest = { keywords = lowerList(CONFIG.ChestKeywords),    color = Color3.fromRGB(255, 215, 60), espKey = "espChest" },
+    Kid   = { keywords = lowerList(CONFIG.KidKeywords),      color = Color3.fromRGB(80, 200, 255), espKey = "espKid" },
+    Tree  = { keywords = lowerList(CONFIG.TreeKeywords),     color = Color3.fromRGB(110, 230, 90), espKey = "espTree" },
+    Enemy = { keywords = lowerList(CONFIG.EnemyKeywords),    color = Color3.fromRGB(255, 70, 70),  espKey = "espEnemy" },
+    Item  = { keywords = lowerList(CONFIG.ItemKeywords),     color = Color3.fromRGB(90, 255, 150), espKey = "espItem" },
+}
+
+local function catOfName(name)
+    local low = string.lower(tostring(name))
+    for _, cat in ipairs(CATEGORY_ORDER) do
+        for _, kw in ipairs(CATEGORY_DEF[cat].keywords) do
+            if string.find(low, kw, 1, true) then
+                return cat
+            end
+        end
+    end
+    return nil
+end
+
+local TARGETS = {}
+local SCAN_INFO = "尚未掃描"
+
+local function scanTargets()
+    local results = {}
+    for _, cat in ipairs(CATEGORY_ORDER) do
+        results[cat] = {}
+    end
+    local root = getRoot()
+    local origin = root and root.Position or Vector3.new(0, 0, 0)
+    local char = getCharacter()
+    local cam = Workspace.CurrentCamera
+    local seen = {}
+
+    for _, inst in ipairs(Workspace:GetDescendants()) do
+        if inst:IsA("BasePart") then
+            local okChar = char ~= nil and inst:IsDescendantOf(char)
+            local okCam = cam ~= nil and inst:IsDescendantOf(cam)
+            if not okChar and not okCam then
+                local par = inst.Parent
+                local model = (par and par:IsA("Model")) and par or nil
+                local cat = catOfName(inst.Name)
+                if not cat and model then
+                    cat = catOfName(model.Name)
+                end
+                if cat then
+                    local key = model or inst
+                    if not seen[key] then
+                        seen[key] = true
+                        local p = (model and model.PrimaryPart) or inst
+                        local nm = model and model.Name or inst.Name
+                        table.insert(results[cat], {
+                            part = p,
+                            model = model,
+                            name = nm,
+                            dist = (p.Position - origin).Magnitude,
+                        })
+                    end
+                end
+            end
+        end
+    end
+
+    local counts = {}
+    for _, cat in ipairs(CATEGORY_ORDER) do
+        table.sort(results[cat], function(a, b)
+            return a.dist < b.dist
+        end)
+        table.insert(counts, cat .. " " .. #results[cat])
+    end
+    TARGETS = results
+    SCAN_INFO = "掃描：" .. table.concat(counts, "｜")
+end
+
+--==================================================================
+-- 5. ESP 透視
+--==================================================================
+local ESP_RANGE_CAP = 45
+local espGui = nil
+local espCache = {}
+
+local function getESPGui()
+    if espGui and espGui.Parent then
+        return espGui
+    end
+    espGui = Instance.new("ScreenGui")
+    espGui.Name = "N99_ESP"
+    espGui.ResetOnSpawn = false
+    espGui.IgnoreGuiInset = true
+    espGui.DisplayOrder = 5
+    espGui.Parent = guiParent()
+    return espGui
+end
+
+local function ensureESP(part, color, container)
+    local e = espCache[part]
+    if e and e.gui and e.gui.Parent and e.gui.Adornee == part then
+        return e
+    end
+    if e then
+        if e.gui then e.gui:Destroy() end
+        if e.box then e.box:Destroy() end
+    end
+
+    local bg = Instance.new("BillboardGui")
+    bg.Name = "N99_ESP_Tag"
+    bg.Adornee = part
+    bg.Size = UDim2.new(0, 190, 0, 28)
+    bg.StudsOffset = Vector3.new(0, 3, 0)
+    bg.AlwaysOnTop = true
+    bg.MaxDistance = 1000000
+    bg.LightInfluence = 0
+    bg.Parent = container
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundColor3 = Color3.new(0, 0, 0)
+    label.BackgroundTransparency = 0.35
+    label.TextSize = 14
+    label.Font = Enum.Font.GothamBold
+    label.TextColor3 = color
+    label.Parent = bg
+
+    local box = Instance.new("BoxHandleAdornment")
+    box.Name = "N99_ESP_Box"
+    box.Adornee = part
+    box.AlwaysOnTop = true
+    box.ZIndex = 5
+    box.Transparency = 0.45
+    box.Color3 = color
+    box.Size = part.Size
+    box.Parent = container
+
+    e = { gui = bg, label = label, box = box }
+    espCache[part] = e
+    return e
+end
+
+local function updateESP()
+    local container = getESPGui()
+    local keep = {}
+    local root = getRoot()
+    local origin = root and root.Position or Vector3.new(0, 0, 0)
+
+    -- 世界物件 ESP
+    for _, cat in ipairs(CATEGORY_ORDER) do
+        local def = CATEGORY_DEF[cat]
+        if def.espKey and STATE[def.espKey] then
+            local shown = 0
+            for _, t in ipairs(TARGETS[cat] or {}) do
+                if shown >= ESP_RANGE_CAP then
+                    break
+                end
+                if t.dist <= STATE.espRange and t.part and t.part.Parent then
+                    shown = shown + 1
+                    keep[t.part] = true
+                    local e = ensureESP(t.part, def.color, container)
+                    e.label.Text = string.format("%s  [%d]", t.name, math.floor(t.dist))
+                    e.label.TextColor3 = def.color
+                    e.box.Color3 = def.color
+                    e.box.Size = t.part.Size
+                end
+            end
+        end
+    end
+
+    -- 玩家 ESP
+    if STATE.espPlayer then
+        local pcolor = Color3.fromRGB(120, 170, 255)
+        for _, pl in ipairs(Players:GetPlayers()) do
+            if pl ~= LocalPlayer and pl.Character then
+                local r = pl.Character:FindFirstChild("HumanoidRootPart")
+                if r then
+                    keep[r] = true
+                    local e = ensureESP(r, pcolor, container)
+                    e.label.Text = string.format("%s (玩家) [%d]", pl.Name, math.floor((r.Position - origin).Magnitude))
+                    e.label.TextColor3 = pcolor
+                    e.box.Color3 = pcolor
+                    e.box.Size = r.Size
+                end
+            end
+        end
+    end
+
+    -- 清掉不再需要的
+    for part, e in pairs(espCache) do
+        if not keep[part] or not part.Parent then
+            if e.gui then e.gui:Destroy() end
+            if e.box then e.box:Destroy() end
+            espCache[part] = nil
+        end
+    end
+end
+
+--==================================================================
+-- 6. 各項自動化功能
+--==================================================================
+local lastEatTime = 0
+local lastHealTime = 0
+
+-- 自動吃東西／喝水（有讀到飽食度就判斷，沒有就每 4 秒吃一次）
+local function runEat()
+    local hunger = getNumericStat({ "Hunger", "Food", "HungerLevel" })
+    if hunger then
+        if hunger > 1 and hunger >= 80 then
+            return
+        end
+        if hunger <= 1 and hunger >= 0.8 then
+            return
+        end
+    end
+    if os.clock() - lastEatTime < 4 then
+        return
+    end
+    local food = findTool(CONFIG.FoodKeywords)
+    if not food then
+        return
+    end
+    lastEatTime = os.clock()
+    equipTool(food)
+    useTool(food)
+    firePrompts(food)
+    for _, r in ipairs(getRemotes(CONFIG.EatRemotes)) do
+        callRemote(r, food)
+    end
+end
+
+-- 自動包紮／回血
+local function runHeal()
+    local hum = getHum()
+    if not hum or hum.Health <= 0 then
+        return
+    end
+    if hum.Health >= hum.MaxHealth * 0.85 then
+        return
+    end
+    if os.clock() - lastHealTime < 1.5 then
+        return
+    end
+    local kit = findTool(CONFIG.HealKeywords)
+    if not kit then
+        return
+    end
+    lastHealTime = os.clock()
+    equipTool(kit)
+    useTool(kit)
+    firePrompts(kit)
+end
+
+-- 血量太低時自動回營火
+local function runReturnCamp()
+    local hum = getHum()
+    if not hum or hum.Health <= 0 then
+        return
+    end
+    if hum.Health > hum.MaxHealth * 0.4 then
+        return
+    end
+    local fire = TARGETS.Fire and TARGETS.Fire[1]
+    if fire and fire.part and fire.part.Parent then
+        approach(fire.part, 6)
+    end
+end
+
+-- 自動待在營火旁（避免晚上被偷襲）
+local function runStayCamp()
+    local fire = TARGETS.Fire and TARGETS.Fire[1]
+    if not fire or not fire.part or not fire.part.Parent then
+        return
+    end
+    if fire.dist > 30 then
+        approach(fire.part, 10)
+    end
+end
+
+-- 自動砍樹
+local function runChop()
+    local t = TARGETS.Tree and TARGETS.Tree[1]
+    if not t or not t.part or not t.part.Parent then
+        return
+    end
+    if t.dist > STATE.farmRange then
+        return
+    end
+    if not ready("chop", 0.3) then
+        return
+    end
+    if t.dist > 12 then
+        approach(t.part, 4)
+    end
+    local tool = findTool(CONFIG.AxeKeywords) or findTool({ "Pick", "Stick" })
+    if tool then
+        equipTool(tool)
+        useTool(tool)
+    end
+    firePrompts(t.model or t.part)
+    for _, r in ipairs(getRemotes(CONFIG.ChopRemotes)) do
+        callRemote(r, t.model or t.part)
+    end
+end
+
+-- 自動撿物品
+local function runCollect()
+    local t = TARGETS.Item and TARGETS.Item[1]
+    if not t or not t.part or not t.part.Parent then
+        return
+    end
+    if t.dist > STATE.farmRange then
+        return
+    end
+    if not ready("collect", 0.18) then
+        return
+    end
+    if t.dist > 10 then
+        approach(t.part, 3)
+    end
+    firePrompts(t.model or t.part)
+    for _, r in ipairs(getRemotes(CONFIG.CollectRemotes)) do
+        callRemote(r, t.model or t.part)
+    end
+end
+
+-- 自動開寶箱
+local function runChest()
+    local t = TARGETS.Chest and TARGETS.Chest[1]
+    if not t or not t.part or not t.part.Parent then
+        return
+    end
+    if t.dist > STATE.farmRange then
+        return
+    end
+    if not ready("chest", 0.35) then
+        return
+    end
+    if t.dist > 12 then
+        approach(t.part, 5)
+    end
+    firePrompts(t.model or t.part)
+    for _, r in ipairs(getRemotes(CONFIG.ChestRemotes)) do
+        callRemote(r, t.model or t.part)
+        callRemote(r)
+    end
+end
+
+-- 自動餵營火（背包裡要有燃料才會動作）
+local function runFuel()
+    local fire = TARGETS.Fire and TARGETS.Fire[1]
+    if not fire or not fire.part or not fire.part.Parent then
+        return
+    end
+    local fuel = findTool(CONFIG.FuelKeywords)
+    if not fuel then
+        return
+    end
+    if not ready("fuel", 0.6) then
+        return
+    end
+    if fire.dist > 14 then
+        approach(fire.part, 6)
+    end
+    equipTool(fuel)
+    useTool(fuel)
+    firePrompts(fire.model or fire.part)
+    for _, r in ipairs(getRemotes(CONFIG.FuelRemotes)) do
+        callRemote(r, fuel, fire.model or fire.part)
+        callRemote(r)
+    end
+end
+
+-- 自動救失蹤孩童
+local function runRescue()
+    local t = TARGETS.Kid and TARGETS.Kid[1]
+    if not t or not t.part or not t.part.Parent then
+        return
+    end
+    if t.dist > STATE.farmRange then
+        return
+    end
+    if not ready("rescue", 0.4) then
+        return
+    end
+    if t.dist > 10 then
+        approach(t.part, 4)
+    end
+    firePrompts(t.model or t.part)
+    for _, r in ipairs(getRemotes(CONFIG.RescueRemotes)) do
+        callRemote(r, t.model or t.part)
+    end
+end
+
+-- 自動攻擊（擊殺光環）
+local function runAttack()
+    for _, t in ipairs(TARGETS.Enemy or {}) do
+        if t.dist <= STATE.attackRange and t.part and t.part.Parent then
+            if not ready("attack", 0.16) then
+                return
+            end
+            local tool = findTool(CONFIG.WeaponKeywords)
+            if tool then
+                equipTool(tool)
+                useTool(tool)
+            end
+            firePrompts(t.model or t.part)
+            for _, r in ipairs(getRemotes(CONFIG.AttackRemotes)) do
+                callRemote(r, t.model or t.part)
+            end
+            return
+        end
+    end
+end
+
+--==================================================================
+-- 7. 飛行 / 無限跳 / 穿牆 / 視覺
+--==================================================================
+local flyBV = nil
+
+local function startFly()
+    local root = getRoot()
+    if not root then
+        return
+    end
+    if flyBV then
+        flyBV:Destroy()
+    end
+    flyBV = Instance.new("BodyVelocity")
+    flyBV.Name = "N99_Fly"
+    flyBV.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+    flyBV.Velocity = Vector3.zero
+    flyBV.Parent = root
+end
+
+local function stopFly()
+    if flyBV then
+        flyBV:Destroy()
+        flyBV = nil
+    end
+    local hum = getHum()
+    if hum then
+        pcall(function()
+            hum.PlatformStand = false
+        end)
+    end
+end
+
+-- 飛行：WASD 水平移動；空白鍵上升；左 Shift 或左 Ctrl 下降
+track(RunService.Heartbeat:Connect(function()
+    if not STATE.fly then
+        return
+    end
+    local root = getRoot()
+    local hum = getHum()
+    if not root or not hum then
+        return
+    end
+    if not flyBV or flyBV.Parent ~= root then
+        startFly()
+        if not flyBV then
+            return
+        end
+    end
+    local dir = hum.MoveDirection
+    local up = 0
+    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+        up = 1
+    elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+        up = -1
+    end
+    flyBV.Velocity = dir * STATE.flySpeed + Vector3.new(0, up * STATE.flySpeed, 0)
+    pcall(function()
+        hum:ChangeState(Enum.HumanoidStateType.Freefall)
+    end)
+end))
+
+-- 無限跳（角色每次重生都會自動掛上）
+local function hookInfiniteJump(char)
+    local hum = char:WaitForChild("Humanoid", 5)
+    if not hum then
+        return
+    end
+    track(hum.StateChanged:Connect(function(_, new)
+        if new == Enum.HumanoidStateType.Freefall and STATE.infJump and not STATE.fly then
+            task.delay(0.05, function()
+                local r = getRoot()
+                if r and r.Parent then
+                    local v = r.AssemblyLinearVelocity
+                    r.AssemblyLinearVelocity = Vector3.new(v.X, STATE.jumpPower, v.Z)
+                end
+            end)
+        end
+    end))
+end
+
+track(LocalPlayer.CharacterAdded:Connect(hookInfiniteJump))
+if getCharacter() then
+    hookInfiniteJump(getCharacter())
+end
+
+-- 視覺（全亮 / 去霧）
+local ORIG_LIGHT = {
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+    GlobalShadows = Lighting.GlobalShadows,
+    FogStart = Lighting.FogStart,
+    FogEnd = Lighting.FogEnd,
+}
+local visState = { fullBright = false, noFog = false }
+
+local function restoreLighting()
+    pcall(function()
+        Lighting.Brightness = ORIG_LIGHT.Brightness
+        Lighting.ClockTime = ORIG_LIGHT.ClockTime
+        Lighting.Ambient = ORIG_LIGHT.Ambient
+        Lighting.OutdoorAmbient = ORIG_LIGHT.OutdoorAmbient
+        Lighting.GlobalShadows = ORIG_LIGHT.GlobalShadows
+        Lighting.FogStart = ORIG_LIGHT.FogStart
+        Lighting.FogEnd = ORIG_LIGHT.FogEnd
+        for _, a in ipairs(Lighting:GetChildren()) do
+            if a:IsA("Atmosphere") and a:GetAttribute("N99_FogOrig") ~= nil then
+                a.Density = a:GetAttribute("N99_FogOrig")
+                a:SetAttribute("N99_FogOrig", nil)
+            end
+        end
+    end)
+end
+
+local function applyVisuals()
+    if STATE.fullBright then
+        pcall(function()
+            Lighting.Brightness = 3
+            Lighting.ClockTime = 14
+            Lighting.Ambient = Color3.fromRGB(170, 170, 170)
+            Lighting.OutdoorAmbient = Color3.fromRGB(170, 170, 170)
+            Lighting.GlobalShadows = false
+        end)
+    elseif visState.fullBright then
+        pcall(function()
+            Lighting.Brightness = ORIG_LIGHT.Brightness
+            Lighting.ClockTime = ORIG_LIGHT.ClockTime
+            Lighting.Ambient = ORIG_LIGHT.Ambient
+            Lighting.OutdoorAmbient = ORIG_LIGHT.OutdoorAmbient
+            Lighting.GlobalShadows = ORIG_LIGHT.GlobalShadows
+        end)
+    end
+
+    if STATE.noFog then
+        pcall(function()
+            Lighting.FogStart = 0
+            Lighting.FogEnd = 100000
+            for _, a in ipairs(Lighting:GetChildren()) do
+                if a:IsA("Atmosphere") then
+                    if a:GetAttribute("N99_FogOrig") == nil then
+                        a:SetAttribute("N99_FogOrig", a.Density)
+                    end
+                    a.Density = 0
+                end
+            end
+        end)
+    elseif visState.noFog then
+        pcall(function()
+            Lighting.FogStart = ORIG_LIGHT.FogStart
+            Lighting.FogEnd = ORIG_LIGHT.FogEnd
+            for _, a in ipairs(Lighting:GetChildren()) do
+                if a:IsA("Atmosphere") and a:GetAttribute("N99_FogOrig") ~= nil then
+                    a.Density = a:GetAttribute("N99_FogOrig")
+                    a:SetAttribute("N99_FogOrig", nil)
+                end
+            end
+        end)
+    end
+
+    visState.fullBright = STATE.fullBright
+    visState.noFog = STATE.noFog
+end
+
+--==================================================================
+-- 8. 建立介面 GUI
+--==================================================================
+local COLORS = {
+    bg     = Color3.fromRGB(18, 20, 26),
+    panel  = Color3.fromRGB(30, 34, 45),
+    accent = Color3.fromRGB(255, 170, 60),
+    on     = Color3.fromRGB(38, 70, 50),
+    off    = Color3.fromRGB(52, 58, 72),
+    text   = Color3.fromRGB(240, 242, 248),
+    dim    = Color3.fromRGB(155, 163, 178),
+    green  = Color3.fromRGB(110, 240, 150),
+    red    = Color3.fromRGB(240, 110, 110),
+}
+
+local statusLbl = nil
+local lastMsg = nil
+local lastMsgTime = 0
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "N99_Forest_Panel"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.DisplayOrder = 999
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = guiParent()
+
+-- 底部通知
+local toast = Instance.new("TextLabel")
+toast.Name = "Toast"
+toast.Size = UDim2.new(0, 420, 0, 34)
+toast.Position = UDim2.new(0.5, -210, 1, -74)
+toast.BackgroundColor3 = COLORS.bg
+toast.BackgroundTransparency = 0.12
+toast.Font = Enum.Font.GothamBold
+toast.TextSize = 15
+toast.TextColor3 = COLORS.accent
+toast.Visible = false
+toast.Parent = screenGui
+local toastCorner = Instance.new("UICorner")
+toastCorner.CornerRadius = UDim.new(0, 8)
+toastCorner.Parent = toast
+local toastToken = 0
+
+local function notify(msg)
+    toastToken = toastToken + 1
+    local my = toastToken
+    toast.Text = msg
+    toast.Visible = true
+    task.delay(2.5, function()
+        if toastToken == my then
+            toast.Visible = false
+        end
+    end)
+end
+
+local function setStatus(msg)
+    lastMsg = msg
+    lastMsgTime = os.clock()
+    if statusLbl then
+        statusLbl.Text = msg
+    end
+    print("[N99] " .. msg)
+end
+
+local panel = Instance.new("Frame")
+panel.Name = "Panel"
+panel.Size = UDim2.new(0, 344, 1, -40)
+panel.Position = UDim2.new(1, -360, 0, 20)
+panel.BackgroundColor3 = COLORS.bg
+panel.BorderSizePixel = 0
+panel.Active = true
+panel.Parent = screenGui
+
+local pCorner = Instance.new("UICorner")
+pCorner.CornerRadius = UDim.new(0, 12)
+pCorner.Parent = panel
+
+local pStroke = Instance.new("UIStroke")
+pStroke.Color = COLORS.accent
+pStroke.Transparency = 0.5
+pStroke.Thickness = 1.5
+pStroke.Parent = panel
+
+-- 標題列（可拖曳）
+local header = Instance.new("Frame")
+header.Name = "Header"
+header.Size = UDim2.new(1, 0, 0, 44)
+header.BackgroundColor3 = COLORS.panel
+header.BorderSizePixel = 0
+header.Parent = panel
+
+local hCorner = Instance.new("UICorner")
+hCorner.CornerRadius = UDim.new(0, 12)
+hCorner.Parent = header
+
+local title = Instance.new("TextLabel")
+title.BackgroundTransparency = 1
+title.Size = UDim2.new(1, -70, 1, 0)
+title.Position = UDim2.new(0, 12, 0, 0)
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
+title.TextColor3 = COLORS.accent
+title.Text = "🦌 99 Nights in the Forest"
+title.Parent = header
+
+local hideBtn = Instance.new("TextButton")
+hideBtn.Size = UDim2.new(0, 30, 0, 30)
+hideBtn.Position = UDim2.new(1, -40, 0.5, -15)
+hideBtn.BackgroundColor3 = COLORS.off
+hideBtn.AutoButtonColor = true
+hideBtn.Font = Enum.Font.GothamBold
+hideBtn.TextSize = 16
+hideBtn.TextColor3 = COLORS.text
+hideBtn.Text = "—"
+hideBtn.Parent = header
+
+local hbCorner = Instance.new("UICorner")
+hbCorner.CornerRadius = UDim.new(0, 8)
+hbCorner.Parent = hideBtn
+
+local dragState = { on = false, start = nil, base = nil }
+track(header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragState.on = true
+        dragState.start = input.Position
+        dragState.base = panel.Position
+        track(input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragState.on = false
+            end
+        end))
+    end
+end))
+track(UserInputService.InputChanged:Connect(function(input)
+    if dragState.on and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragState.start
+        panel.Position = UDim2.new(
+            dragState.base.X.Scale,
+            dragState.base.X.Offset + delta.X,
+            dragState.base.Y.Scale,
+            dragState.base.Y.Offset + delta.Y
+        )
+    end
+end))
+
+-- 狀態文字
+statusLbl = Instance.new("TextLabel")
+statusLbl.Size = UDim2.new(1, -20, 0, 30)
+statusLbl.Position = UDim2.new(0, 10, 0, 46)
+statusLbl.BackgroundTransparency = 1
+statusLbl.Font = Enum.Font.Gotham
+statusLbl.TextSize = 12
+statusLbl.TextColor3 = COLORS.dim
+statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+statusLbl.TextTruncate = Enum.TextTruncate.AtEnd
+statusLbl.Text = "準備中…"
+statusLbl.Parent = panel
+
+-- 滾動列表
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.new(1, 0, 1, -84)
+scroll.Position = UDim2.new(0, 0, 0, 80)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 4
+scroll.ScrollBarImageColor3 = COLORS.accent
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+scroll.Parent = panel
+
+local list = Instance.new("UIListLayout")
+list.Padding = UDim.new(0, 6)
+list.SortOrder = Enum.SortOrder.LayoutOrder
+list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+list.Parent = scroll
+
+hideBtn.MouseButton1Click:Connect(function()
+    local visible = not scroll.Visible
+    scroll.Visible = visible
+    statusLbl.Visible = visible
+    hideBtn.Text = visible and "—" or "+"
+end)
+
+local order = 0
+local refreshers = {}
+
+local function nextOrder()
+    order = order + 1
+    return order
+end
+
+local function makeSection(text)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -12, 0, 26)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 14
+    lbl.TextColor3 = COLORS.accent
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Text = text
+    lbl.LayoutOrder = nextOrder()
+    lbl.Parent = scroll
+    return lbl
+end
+
+local function makeToggle(parent, text, key, onChange)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -12, 0, 38)
+    btn.BackgroundColor3 = COLORS.off
+    btn.Text = ""
+    btn.AutoButtonColor = true
+    btn.LayoutOrder = nextOrder()
+    btn.Parent = parent
+
+    local lbl = Instance.new("TextLabel")
+    lbl.BackgroundTransparency = 1
+    lbl.Size = UDim2.new(1, -74, 1, 0)
+    lbl.Position = UDim2.new(0, 10, 0, 0)
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Font = Enum.Font.GothamMedium
+    lbl.TextSize = 14
+    lbl.TextColor3 = COLORS.text
+    lbl.Text = text
+    lbl.Parent = btn
+
+    local stateLbl = Instance.new("TextLabel")
+    stateLbl.BackgroundTransparency = 1
+    stateLbl.Size = UDim2.new(0, 54, 1, 0)
+    stateLbl.Position = UDim2.new(1, -58, 0, 0)
+    stateLbl.TextXAlignment = Enum.TextXAlignment.Right
+    stateLbl.Font = Enum.Font.GothamBold
+    stateLbl.TextSize = 12
+    stateLbl.Parent = btn
+
+    local function refresh()
+        local on = STATE[key]
+        stateLbl.Text = on and "開啟" or "關閉"
+        stateLbl.TextColor3 = on and COLORS.green or COLORS.dim
+        btn.BackgroundColor3 = on and COLORS.on or COLORS.off
+    end
+
+    btn.MouseButton1Click:Connect(function()
+        STATE[key] = not STATE[key]
+        refresh()
+        if key == "fly" then
+            if STATE.fly then
+                startFly()
+            else
+                stopFly()
+            end
+        end
+        if onChange then
+            pcall(onChange)
+        end
+    end)
+
+    refresh()
+    table.insert(refreshers, refresh)
+    return btn
+end
+
+local function makeButton(parent, text, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -12, 0, 38)
+    btn.BackgroundColor3 = COLORS.off
+    btn.AutoButtonColor = true
+    btn.Font = Enum.Font.GothamMedium
+    btn.TextSize = 14
+    btn.TextColor3 = COLORS.text
+    btn.Text = text
+    btn.LayoutOrder = nextOrder()
+    btn.Parent = parent
+    btn.MouseButton1Click:Connect(function()
+        local ok, err = pcall(callback)
+        if not ok then
+            notify("❌ 執行失敗：" .. tostring(err))
+        end
+    end)
+    return btn
+end
+
+local function makeSlider(parent, text, key, min, max, step, suffix)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -12, 0, 40)
+    row.BackgroundColor3 = COLORS.panel
+    row.BackgroundTransparency = 0.2
+    row.LayoutOrder = nextOrder()
+    row.Parent = parent
+
+    local lbl = Instance.new("TextLabel")
+    lbl.BackgroundTransparency = 1
+    lbl.Size = UDim2.new(0, 138, 1, 0)
+    lbl.Position = UDim2.new(0, 10, 0, 0)
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Font = Enum.Font.GothamMedium
+    lbl.TextSize = 14
+    lbl.TextColor3 = COLORS.text
+    lbl.Text = text
+    lbl.Parent = row
+
+    local valueLbl = Instance.new("TextLabel")
+    valueLbl.BackgroundTransparency = 1
+    valueLbl.Size = UDim2.new(0, 74, 0, 28)
+    valueLbl.Position = UDim2.new(1, -140, 0.5, -14)
+    valueLbl.Font = Enum.Font.GothamBold
+    valueLbl.TextSize = 14
+    valueLbl.TextColor3 = COLORS.accent
+    valueLbl.Text = tostring(STATE[key]) .. suffix
+    valueLbl.Parent = row
+
+    local function mkBtn(txt, xoff, w, cb)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0, w, 0, 28)
+        b.Position = UDim2.new(1, xoff, 0.5, -14)
+        b.BackgroundColor3 = COLORS.off
+        b.AutoButtonColor = true
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 16
+        b.TextColor3 = COLORS.text
+        b.Text = txt
+        b.Parent = row
+        b.MouseButton1Click:Connect(cb)
+        return b
+    end
+
+    mkBtn("−", -178, 34, function()
+        STATE[key] = math.clamp(STATE[key] - step, min, max)
+        valueLbl.Text = tostring(STATE[key]) .. suffix
+    end)
+
+    mkBtn("＋", -62, 34, function()
+        STATE[key] = math.clamp(STATE[key] + step, min, max)
+        valueLbl.Text = tostring(STATE[key]) .. suffix
+    end)
+
+    return row
+end
+
+--==================================================
+-- 一鍵區
+--==================================================
+local function refreshAll()
+    for _, rf in ipairs(refreshers) do
+        rf()
+    end
+end
+
+local AUTO_KEYS = { "autoChop", "autoCollect", "autoChest", "autoFuel", "autoEat", "autoAttack", "autoRescue", "autoHeal", "returnCamp" }
+local ESP_KEYS = { "espItem", "espTree", "espChest", "espEnemy", "espKid", "espFire", "espPlayer" }
+
+local function setAutoAll(on)
+    STATE.autoAll = on
+    for _, k in ipairs(AUTO_KEYS) do
+        STATE[k] = on
+    end
+    refreshAll()
+    notify(on and "🚀 一鍵全自動：開啟" or "🛑 已關閉全部自動化")
+end
+
+local function toggleAllESP()
+    local anyOn = false
+    for _, k in ipairs(ESP_KEYS) do
+        if STATE[k] then
+            anyOn = true
+            break
+        end
+    end
+    for _, k in ipairs(ESP_KEYS) do
+        STATE[k] = not anyOn
+    end
+    refreshAll()
+    notify(anyOn and "👁 已關閉全部 ESP" or "👁 已開啟全部 ESP")
+end
+
+makeToggle(scroll, "🚀 一鍵全自動（開啟全部自動化）", "autoAll", function()
+    if STATE.autoAll then
+        for _, k in ipairs(AUTO_KEYS) do
+            STATE[k] = true
+        end
+    end
+    refreshAll()
+end)
+makeButton(scroll, "🛑 一鍵關閉全部自動化", function()
+    setAutoAll(false)
+end)
+
+--==================================================
+-- 自動化功能
+--==================================================
+makeSection("⚙ 自動化功能")
+makeToggle(scroll, "🪓 自動砍樹", "autoChop")
+makeToggle(scroll, "🧺 自動撿物品", "autoCollect")
+makeToggle(scroll, "📦 自動開寶箱", "autoChest")
+makeToggle(scroll, "🔥 自動餵營火（需背包有燃料）", "autoFuel")
+makeToggle(scroll, "🍖 自動吃東西／喝水", "autoEat")
+makeToggle(scroll, "⚔ 自動攻擊（擊殺光環）", "autoAttack")
+makeToggle(scroll, "🧒 自動救失蹤孩童", "autoRescue")
+makeToggle(scroll, "💉 自動包紮／用醫療包", "autoHeal")
+makeToggle(scroll, "🏕 血量低自動回營火", "returnCamp")
+makeToggle(scroll, "🌙 自動待在營火旁（夜間保命）", "stayCamp")
+
+makeSection("👁 ESP 透視")
+makeToggle(scroll, "物品 ESP", "espItem")
+makeToggle(scroll, "樹木 ESP", "espTree")
+makeToggle(scroll, "寶箱 ESP", "espChest")
+makeToggle(scroll, "怪物／敵人 ESP", "espEnemy")
+makeToggle(scroll, "失蹤孩童 ESP", "espKid")
+makeToggle(scroll, "營火 ESP", "espFire")
+makeToggle(scroll, "玩家 ESP", "espPlayer")
+
+makeSection("📏 數值調整")
+makeSlider(scroll, "自動化觸發距離", "farmRange", 30, 400, 10, "")
+makeSlider(scroll, "攻擊範圍", "attackRange", 8, 80, 2, "")
+makeSlider(scroll, "ESP 顯示距離", "espRange", 50, 2000, 50, "")
+makeSlider(scroll, "行走速度", "walkSpeed", 16, 200, 4, "")
+makeSlider(scroll, "跳躍力", "jumpPower", 50, 300, 5, "")
+makeSlider(scroll, "飛行速度", "flySpeed", 20, 300, 10, "")
+
+makeSection("🏃 玩家修改")
+makeToggle(scroll, "✈ 飛行（WASD 移動／空白上升／Shift 下降）", "fly")
+makeToggle(scroll, "🦘 無限跳", "infJump")
+makeToggle(scroll, "👻 穿牆（Noclip）", "noclip")
+makeToggle(scroll, "💤 防 AFK", "antiAfk")
+
+makeSection("📍 傳送")
+makeButton(scroll, "📦 最近寶箱", function()
+    local t = TARGETS.Chest and TARGETS.Chest[1]
+    if t and t.part then
+        teleportTo(t.part.Position, 4)
+        notify("已傳送：寶箱（" .. math.floor(t.dist) .. " 格）")
+    else
+        notify("❌ 找不到寶箱")
+    end
+end)
+makeButton(scroll, "🧒 最近失蹤孩童", function()
+    local t = TARGETS.Kid and TARGETS.Kid[1]
+    if t and t.part then
+        teleportTo(t.part.Position, 4)
+        notify("已傳送：失蹤孩童（" .. math.floor(t.dist) .. " 格）")
+    else
+        notify("❌ 找不到失蹤孩童")
+    end
+end)
+makeButton(scroll, "🌲 最近樹木", function()
+    local t = TARGETS.Tree and TARGETS.Tree[1]
+    if t and t.part then
+        teleportTo(t.part.Position, 4)
+        notify("已傳送：樹木（" .. math.floor(t.dist) .. " 格）")
+    else
+        notify("❌ 找不到樹木")
+    end
+end)
+makeButton(scroll, "🧺 最近物品", function()
+    local t = TARGETS.Item and TARGETS.Item[1]
+    if t and t.part then
+        teleportTo(t.part.Position, 3)
+        notify("已傳送：物品（" .. math.floor(t.dist) .. " 格）")
+    else
+        notify("❌ 找不到物品")
+    end
+end)
+makeButton(scroll, "👹 最近怪物", function()
+    local t = TARGETS.Enemy and TARGETS.Enemy[1]
+    if t and t.part then
+        teleportTo(t.part.Position, 4)
+        notify("已傳送：怪物（" .. math.floor(t.dist) .. " 格）")
+    else
+        notify("❌ 找不到怪物")
+    end
+end)
+
+local function tpByKeyword(label, words)
+    local root = getRoot()
+    if not root then
+        notify("❌ 找不到角色")
+        return
+    end
+    local best, bestDist = nil, math.huge
+    for _, inst in ipairs(Workspace:GetDescendants()) do
+        if inst:IsA("BasePart") and hasKeyword(inst.Name, words) then
+            local d = (inst.Position - root.Position).Magnitude
+            if d < bestDist then
+                bestDist = d
+                best = inst
+            end
+        end
+    end
+    if best then
+        teleportTo(best.Position, 6)
+        notify("已傳送：" .. label .. "（" .. math.floor(bestDist) .. " 格）")
+    else
+        notify("❌ 找不到目標：" .. label)
+    end
+end
+
+for _, tp in ipairs(CONFIG.Teleports) do
+    makeButton(scroll, tp.label, function()
+        tpByKeyword(tp.label, tp.words)
+    end)
+end
+
+makeButton(scroll, "👤 最近玩家", function()
+    local root = getRoot()
+    if not root then
+        return
+    end
+    local best, bestDist = nil, math.huge
+    for _, pl in ipairs(Players:GetPlayers()) do
+        if pl ~= LocalPlayer and pl.Character then
+            local r = pl.Character:FindFirstChild("HumanoidRootPart")
+            if r then
+                local d = (r.Position - root.Position).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    best = r
+                end
+            end
+        end
+    end
+    if best then
+        teleportTo(best.Position, 4)
+        notify("已傳送：最近玩家（" .. math.floor(bestDist) .. " 格）")
+    else
+        notify("❌ 附近沒有其他玩家")
+    end
+end)
+
+local savedPos = nil
+makeButton(scroll, "📌 記錄目前位置", function()
+    local root = getRoot()
+    if root then
+        savedPos = root.Position
+        notify("📌 已記錄位置")
+    end
+end)
+makeButton(scroll, "↩ 傳回記錄位置", function()
+    if savedPos then
+        teleportTo(savedPos, 3)
+        notify("↩ 已傳回記錄位置")
+    else
+        notify("❌ 尚未記錄位置")
+    end
+end)
+makeButton(scroll, "📋 複製目前座標", function()
+    local root = getRoot()
+    if not root then
+        return
+    end
+    local p = root.Position
+    local txt = string.format("Vector3.new(%d, %d, %d)", math.floor(p.X), math.floor(p.Y), math.floor(p.Z))
+    local ok = pcall(function()
+        setclipboard(txt)
+    end)
+    notify(ok and ("📋 " .. txt) or ("座標：" .. txt))
+end)
+makeButton(scroll, "🔄 重新加入此伺服器", function()
+    notify("🔄 正在重新加入…")
+    task.wait(0.8)
+    TeleportService:Teleport(game.PlaceId, LocalPlayer)
+end)
+
+makeSection("🎨 視覺與其他")
+makeToggle(scroll, "💡 全亮＋永遠白天", "fullBright")
+makeToggle(scroll, "🌫 去霧", "noFog")
+makeToggle(scroll, "📊 狀態 HUD（天數／營火／鑽石）", "hud")
+
+makeSection("⌨ 電腦版快捷鍵")
+do
+    local hints = {
+        "RightShift：隱藏／顯示面板",
+        "F1：切換全部 ESP",
+        "F2：一鍵全自動",
+        "F3：狀態 HUD",
+        "F4：飛行",
+    }
+    for _, text in ipairs(hints) do
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, -20, 0, 22)
+        lbl.BackgroundTransparency = 1
+        lbl.Font = Enum.Font.Gotham
+        lbl.TextSize = 13
+        lbl.TextColor3 = COLORS.dim
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.Text = text
+        lbl.LayoutOrder = nextOrder()
+        lbl.Parent = scroll
+    end
+end
+
+--==================================================================
+-- 9. 狀態 HUD
+--==================================================================
+local hudGui = Instance.new("ScreenGui")
+hudGui.Name = "N99_HUD"
+hudGui.ResetOnSpawn = false
+hudGui.IgnoreGuiInset = true
+hudGui.DisplayOrder = 998
+hudGui.Parent = guiParent()
+
+local hudLabel = Instance.new("TextLabel")
+hudLabel.Size = UDim2.new(0, 640, 0, 30)
+hudLabel.Position = UDim2.new(0.5, -320, 0, 8)
+hudLabel.BackgroundColor3 = Color3.new(0, 0, 0)
+hudLabel.BackgroundTransparency = 0.45
+hudLabel.Font = Enum.Font.GothamBold
+hudLabel.TextSize = 15
+hudLabel.TextColor3 = COLORS.accent
+hudLabel.Text = "🦌 99 Nights in the Forest｜狀態讀取中…"
+hudLabel.Parent = hudGui
+
+local hudCorner = Instance.new("UICorner")
+hudCorner.CornerRadius = UDim.new(0, 8)
+hudCorner.Parent = hudLabel
+
+local function collectValues(container, depth, out)
+    if depth > 2 then
+        return
+    end
+    for _, obj in ipairs(container:GetChildren()) do
+        if obj:IsA("ValueBase") then
+            local low = toLower(obj.Name)
+            if string.find(low, "day", 1, true) or string.find(low, "night", 1, true) or string.find(low, "fuel", 1, true) or string.find(low, "campfire", 1, true) or string.find(low, "diamond", 1, true) or string.find(low, "gem", 1, true) or string.find(low, "candy", 1, true) then
+                out[obj.Name] = tostring(obj.Value)
+            end
+        else
+            collectValues(obj, depth + 1, out)
+        end
+    end
+end
+
+local function buildStatusText()
+    local out = {}
+    for _, k in ipairs({ "Day", "Days", "Night", "Nights", "Diamonds", "Gems", "Candy", "Coins", "Fuel", "CampfireFuel", "CampfireLevel", "FireLevel" }) do
+        local ok, v = pcall(function()
+            return LocalPlayer:GetAttribute(k)
+        end)
+        if ok and v ~= nil then
+            out[k] = tostring(v)
+        end
+    end
+    local ls = LocalPlayer:FindFirstChild("leaderstats")
+    if ls then
+        for _, c in ipairs(ls:GetChildren()) do
+            if c:IsA("ValueBase") then
+                out[c.Name] = tostring(c.Value)
+            end
+        end
+    end
+    pcall(collectValues, ReplicatedStorage, 0, out)
+    pcall(collectValues, Workspace, 1, out)
+
+    local labelMap = {
+        Day = "📅 天數", Days = "📅 天數", Night = "🌙 夜晚", Nights = "🌙 夜晚",
+        Diamonds = "💎 鑽石", Gems = "💎 寶石", Candy = "🍬 糖果", Coins = "🪙 金幣",
+        Fuel = "🔥 燃料", CampfireFuel = "🔥 營火燃料", CampfireLevel = "🔥 營火等級", FireLevel = "🔥 營火等級",
+    }
+    local parts = {}
+    local used = {}
+    for k, v in pairs(out) do
+        local label = labelMap[k]
+        if label then
+            if used[label] then
+                label = label .. "(" .. k .. ")"
+            end
+            used[label] = true
+            table.insert(parts, label .. ": " .. v)
+        end
+    end
+    if #parts == 0 then
+        return "🦌 99 Nights in the Forest｜狀態：等待遊戲資料…"
+    end
+    return "🦌 " .. table.concat(parts, "  ·  ")
+end
+
+--==================================================================
+-- 10. 主循環
+--==================================================================
+-- 10-1 掃描 + 狀態列
+task.spawn(function()
+    while ALIVE do
+        safe(scanTargets)
+        if statusLbl and (os.clock() - lastMsgTime > 4) and scroll.Visible then
+            statusLbl.Text = SCAN_INFO
+        end
+        task.wait(1.5)
+    end
+end)
+
+-- 10-2 ESP 更新
+task.spawn(function()
+    while ALIVE do
+        safe(updateESP)
+        task.wait(0.25)
+    end
+end)
+
+-- 10-3 自動化主迴圈（每 0.2 秒）
+task.spawn(function()
+    while ALIVE do
+        task.wait(0.2)
+        if getCharacter() then
+            local function on(key)
+                return STATE.autoAll or STATE[key]
+            end
+            if on("autoEat") then safe(runEat) end
+            if on("autoHeal") then safe(runHeal) end
+            if on("autoRescue") then safe(runRescue) end
+            if on("autoChest") then safe(runChest) end
+            if on("autoFuel") then safe(runFuel) end
+            if on("autoChop") then safe(runChop) end
+            if on("autoCollect") then safe(runCollect) end
+            if on("returnCamp") then safe(runReturnCamp) end
+            if STATE.stayCamp then safe(runStayCamp) end
+        end
+    end
+end)
+
+-- 10-4 攻擊迴圈（每 0.15 秒，速度較快）
+task.spawn(function()
+    while ALIVE do
+        task.wait(0.15)
+        if STATE.autoAll or STATE.autoAttack then
+            safe(runAttack)
+        end
+    end
+end)
+
+-- 10-5 角色數值 / 穿牆 / 防 AFK / 視覺
+local lastAfk = 0
+task.spawn(function()
+    while ALIVE do
+        task.wait(0.25)
+        local char = getCharacter()
+        local hum = getHum()
+        if char and hum then
+            -- 行走速度 & 跳躍力
+            pcall(function()
+                hum.WalkSpeed = STATE.walkSpeed
+                hum.UseJumpPower = true
+                hum.JumpPower = STATE.jumpPower
+            end)
+            -- 穿牆（關閉時把 CanCollide 還原成原本的值）
+            for _, d in ipairs(char:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    if STATE.noclip then
+                        if d:GetAttribute("N99_NC") == nil then
+                            d:SetAttribute("N99_NC", d.CanCollide)
+                            d.CanCollide = false
+                        end
+                    elseif d:GetAttribute("N99_NC") ~= nil then
+                        d.CanCollide = d:GetAttribute("N99_NC")
+                        d:SetAttribute("N99_NC", nil)
+                    end
+                end
+            end
+        end
+
+        -- 防 AFK
+        if STATE.antiAfk and os.clock() - lastAfk > 20 then
+            lastAfk = os.clock()
+            pcall(function()
+                VirtualUser:CaptureController()
+                VirtualUser:ClickButton2(Vector2.new(0, 0))
+            end)
+        end
+
+        -- 全亮 / 去霧
+        safe(applyVisuals)
+    end
+end)
+
+-- 10-6 HUD 每 2 秒更新
+task.spawn(function()
+    while ALIVE do
+        task.wait(2)
+        if STATE.hud then
+            hudGui.Enabled = true
+            local ok, txt = pcall(buildStatusText)
+            hudLabel.Text = (ok and txt) or "🦌 狀態：讀取失敗"
+        else
+            hudGui.Enabled = false
+        end
+    end
+end)
+
+-- 10-7 快捷鍵
+track(UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then
+        return
+    end
+    local key = input.KeyCode
+    if key == Enum.KeyCode.RightShift then
+        screenGui.Enabled = not screenGui.Enabled
+    elseif key == Enum.KeyCode.F1 then
+        toggleAllESP()
+    elseif key == Enum.KeyCode.F2 then
+        setAutoAll(not STATE.autoAll)
+    elseif key == Enum.KeyCode.F3 then
+        STATE.hud = not STATE.hud
+        refreshAll()
+        notify(STATE.hud and "📊 HUD：開啟" or "📊 HUD：關閉")
+    elseif key == Enum.KeyCode.F4 then
+        STATE.fly = not STATE.fly
+        if STATE.fly then
+            startFly()
+        else
+            stopFly()
+        end
+        refreshAll()
+        notify(STATE.fly and "✈ 飛行：開啟" or "✈ 飛行：關閉")
+    end
+end))
+
+--==================================================================
+-- 11. 清理（重複執行腳本時先把舊的東西移除）
+--==================================================================
+_G.N99_Cleanup = function()
+    ALIVE = false
+    for _, c in ipairs(CONNS) do
+        pcall(function()
+            c:Disconnect()
+        end)
+    end
+    if flyBV then
+        pcall(function()
+            flyBV:Destroy()
+        end)
+        flyBV = nil
+    end
+    for _, e in pairs(espCache) do
+        if e.gui then e.gui:Destroy() end
+        if e.box then e.box:Destroy() end
+    end
+    espCache = {}
+    if screenGui then screenGui:Destroy() end
+    if hudGui then hudGui:Destroy() end
+    if espGui then espGui:Destroy() end
+    restoreLighting()
+    print("[N99] 舊腳本已清理")
+end
+
+setStatus("✅ 載入完成！按右 Shift 可隱藏面板")
+
+-- 面板折疊時，把狀態列固定顯示掃描結果
+refreshAll()
